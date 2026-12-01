@@ -25,7 +25,6 @@ DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options):rclcpp::Node
 
     sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>("/livox/lidar", 10, std::bind(&DynamicCloud::callback, this, std::placeholders::_1));
     pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/livox/lidar_dynamic", 10);
-    fly_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/livox/lidar_fly", 10);
 
     RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Dynamic Cloud Launch!");
 }
@@ -109,15 +108,6 @@ void TransformCloud(pcl::PointCloud<pcl::PointXYZ> &input_cloud, pcl::PointCloud
 void DynamicCloud::callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
 {    
     std::cout<<"ldar open"<<std::endl;
-    auto fly_have = [](pcl::PointXYZ &point) {
-        return (point.x > 12 && point.x < 27) &&
-               (point.y > 0.5 && point.y < 6) &&
-               (point.z > 1.7 && point.z < 3)||
-               (point.x > 1 && point.x < 16) &&
-               (point.y > 9 && point.y < 14.5) &&
-               (point.z > 1.7 && point.z < 3);
-    };//飞机存在
-
     auto receive_cloud = pcl::PointCloud<pcl::PointXYZ>();
     pcl::fromROSMsg(*msg, receive_cloud);//转换点云数据类型
 
@@ -147,7 +137,6 @@ void DynamicCloud::callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
 
     //只保留x在3-28，y在0-15，z在0-2.4的点
     pcl::PointCloud<pcl::PointXYZ> filtered_cloud;//滤除后的点云
-    pcl::PointCloud<pcl::PointXYZ> other_filtered_cloud;//滤除后的点云（飞镖和飞机用）
     for (size_t i = 0; i < transformed_cloud.size(); i++)
     {
         auto &point = transformed_cloud.points[i];
@@ -161,10 +150,6 @@ void DynamicCloud::callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
             (-6.5-1.05/sqrt(2))<(point.y-point.x)&&(point.y-point.x)<(-6.5+1.05/sqrt(2)))
         )
         {
-            if(fly_have(point))
-            {
-                other_filtered_cloud.push_back(point);
-            }
             continue;
         }
         filtered_cloud.push_back(point);
@@ -175,47 +160,23 @@ void DynamicCloud::callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
 
     if(accumulate_count<accumulate_time){
         accumulated_clouds_.push_back(dynamic_pointcloud.makeShared());
-        other_accumulated_clouds_.push_back(other_filtered_cloud.makeShared());
         accumulate_count++;
     }else{
         accumulated_clouds_.erase(accumulated_clouds_.begin());
         accumulated_clouds_.push_back(dynamic_pointcloud.makeShared());
-        other_accumulated_clouds_.erase(other_accumulated_clouds_.begin());
-        other_accumulated_clouds_.push_back(other_filtered_cloud.makeShared());
     }//点云缓存--3帧
     pcl::PointCloud<pcl::PointXYZ> accumulated_cloud;
     for(auto it = accumulated_clouds_.begin(); it != accumulated_clouds_.end(); ++it)
     {
         accumulated_cloud += **it;
     }
-    pcl::PointCloud<pcl::PointXYZ> other_accumulated_cloud;
-    for(auto it = other_accumulated_clouds_.begin(); it != other_accumulated_clouds_.end(); ++it)
-    {
-        other_accumulated_cloud += **it;
-    }//因为other的点少，就先累积再处理//合并点云
-    ta = std::chrono::steady_clock::now();
     sensor_msgs::msg::PointCloud2 output;//储存发布点云
     accumulated_cloud.header.frame_id = "rm_frame";
-    other_accumulated_cloud.header.frame_id = "rm_frame";
     pcl::toROSMsg(accumulated_cloud, output);
     output.header.frame_id = "rm_frame";
     output.header.stamp = msg->header.stamp;
     pub_->publish(output);//发布动态点云(车)
 
-    //筛除飞机点云并发布
-    pcl::PointCloud<pcl::PointXYZ> fly_cloud;
-    for (size_t i = 0; i < other_accumulated_cloud.size(); i++)
-    {
-        auto &point = other_accumulated_cloud.points[i];
-        if (fly_have(point))
-        {
-            fly_cloud.push_back(point);
-        }
-    }
-    fly_cloud.header.frame_id = "rm_frame";
-    pcl::toROSMsg(fly_cloud, output);
-    fly_pub_->publish(output);//发布动态点云(飞机)
-    // std::cout << "publish time: " << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-ta).count()/1000.0 << std::endl;
     // RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "cloud size: %d", accumulated_cloud.points.size());
 //     std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
 //     RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Dynamic callback time: %f", std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count()/1000.0);

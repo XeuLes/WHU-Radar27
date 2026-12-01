@@ -61,7 +61,11 @@ void Resolve::DetectCallback(const vision_interface::msg::DetectResult::SharedPt
   //2.可视化
   vision_interface::msg::DetectResult send_data;
   pcl::PointCloud<pcl::PointXYZRGBA>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZRGBA>);
+  // T-DT slots keep No. 1 heavy (former hero) at [0] and the sentry at [5].
   for(int i=0;i<6;i++){
+    if(i==1 || i==4){
+      continue;
+    }
     cv::Point2f blue_point;
     blue_point.x = msg->blue_x[i];
     blue_point.y = msg->blue_y[i];

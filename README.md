@@ -43,7 +43,7 @@
 
 本项目通过激光雷达和单目相机的目标检测，进行传感器后融合，实现了传感器之间的完全解耦合，避免了联合标定带来的误差，同时开发难度不随传感器数量增加而增加，同时加入了无线电的坐标信息，可以自动切换。  
 
-`tdt_lock` 是工作空间中的反制无人机模块。详细设计、接口和调试方法见 [`src/lock/README.md`](./src/lock/README.md)。
+`tdt_lock` 是旧赛季的反制无人机模块，当前作为历史源码保留。原设计和接口见 [`src/lock/README.md`](./src/lock/README.md)。
 配套的无线电解析程序也开源了，见['https://github.com/T-DT-Algorithm-2026/RM_sdr'](https://github.com/T-DT-Algorithm-2026/RM_sdr)
 
 东北大学RM2024雷达技术报告 [https://bbs.robomaster.com/wiki/260375/27115](https://bbs.robomaster.com/wiki/260375/27115)
@@ -117,7 +117,6 @@
 - KdTree离群点检测
 - 欧几里得聚类
 - 飞镖检测
-- 空中机器人检测
 
 ### 传感器融合
 
@@ -138,7 +137,6 @@
 | [`interface`](./src/interface/) | 自定义消息接口 |
 | [`livox_driver`](./src/livox_driver/) | Livox驱动 |
 | [`fusion`](./src/fusion/) | 传感器后融合模块 |
-| [`lock`](./src/lock/) | 反制无人机锁定与云台控制模块 |
 | [`utils`](./src/utils/) | 工具包 |
 
 ## 依赖
@@ -176,6 +174,8 @@ Livox SDK (1)
 | camera_image | topic< sensor_msgs::msg::Image > | 相机驱动接口 |
 | detect_result | topic< vision_interface::msg::DetectResult > | 识别结果 |
 | resolve_result | topic< vision_interface::msg::DetectResult > | 解算结果 |
+
+每方沿用 6 格坐标数组。原英雄槽位 [0] 对应 1 号重装，[2] 和 [3] 对应 3、4 号步兵，[5] 对应 7 号哨兵。工程 [1] 和无人机预留槽 [4] 在解算结果中保持为 0。
 
 #### 无线电
 | 名称 | 类型 | 用途 |

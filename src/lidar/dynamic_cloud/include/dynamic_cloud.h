@@ -29,10 +29,8 @@ class DynamicCloud : public rclcpp::Node
     int accumulate_count = 0;
     pcl::PointCloud<pcl::PointXYZ>::Ptr map_cloud;
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr> accumulated_clouds_;
-    std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr> other_accumulated_clouds_;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_;
-    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr fly_pub_;
     void callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
     void GetDynamicCloud(pcl::PointCloud<pcl::PointXYZ> &input_cloud,pcl::PointCloud<pcl::PointXYZ> &output_cloud,float threshold,int thread_num);
     pcl::KdTreeFLANN<pcl::PointXYZ> kd_Tree;

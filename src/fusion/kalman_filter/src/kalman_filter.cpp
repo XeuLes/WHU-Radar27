@@ -29,7 +29,7 @@ void KalmanFilter::radio_callback(const radio_interface::msg::Position::SharedPt
     const double radio_seconds = radio_time.nanoseconds() / 1e9;
 
     // Radio 数组只包含敌方目标，根据己方颜色映射到统一的 0~11 目标 ID。
-    for(int i = 0; i < 6; i++)
+    for(const int i : {0, 1, 2, 3, 5})
     {
         const int target_id = match_info.self_color == 0 ? i + 6 : i;
         if((msg->x[i] == 0 && msg->y[i] == 0) || (msg->x[i] == 2800 && msg->y[i] == 1500))
@@ -73,7 +73,7 @@ void KalmanFilter::detect_callback(const vision_interface::msg::DetectResult::Sh
     std::array<rclcpp::Time, 12> camera_times{};
 
     // 相机结果只用于给 Radar 轨迹匹配目标 ID，不参与位置滤波。
-    for(int i = 0; i < 6; i++)
+    for(const int i : {0, 2, 3, 5})
     {
         if(msg->blue_x[i] != 0 || msg->blue_y[i] != 0)
         {
@@ -94,6 +94,11 @@ void KalmanFilter::detect_callback(const vision_interface::msg::DetectResult::Sh
     {
         for(int target_id = 0; target_id < 12; target_id++)
         {
+            const int slot = target_id % 6;
+            if(slot == 1 || slot == 4)
+            {
+                continue;
+            }
             kf.camera_catch(camera_times[target_id], camera_points[target_id], target_id);
         }
     }
@@ -265,6 +270,10 @@ void KalmanFilter::publish_timer_callback()
 
     for(int target_id = 0; target_id < 12; target_id++)
     {
+        if(target_id % 6 == 4)
+        {
+            continue;
+        }
         const CarState &car = cars_[target_id];
         const SourceState *source = nullptr;
         // Radio 有效时优先使用，超时清除后立即回退到 Radar。
