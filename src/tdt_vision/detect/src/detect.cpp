@@ -220,50 +220,79 @@ void Detect::callback(const std::shared_ptr<sensor_msgs::msg::Image> msg)
     tdt_radar::Image image(img.data, img.cols, img.rows);
 
     auto result = yolo->forward(image);
-    if (result.size() == 0)
-    {
-        RCLCPP_INFO(this->get_logger(), "No Car!");
-        scheduleCompress(std::move(compress_task));
-        return;
-    }
-    else if (result.size() > MAX_CARS)
-    {
-        RCLCPP_INFO(this->get_logger(), "Too Many Car!");
-        scheduleCompress(std::move(compress_task));
-        return;
-    }
+
+    constexpr float car_confidence_threshold = 0.65f;
+    constexpr float min_car_box_side         = 2.0f;
+    constexpr int   min_car_roi_area         = 10 * 10;
+    const float     image_width              = static_cast<float>(img.cols);
+    const float     image_height             = static_cast<float>(img.rows);
 
     std::vector<Car> cars;
-    std::vector<cv::Mat> car_imgs;
+    cars.reserve(result.size());
     for (const auto& box : result)
     {
-        if (box.class_label != 0 && box.class_label != 1)
+        if ((box.class_label != 0 && box.class_label != 1) ||
+            !std::isfinite(box.confidence) ||
+            box.confidence < car_confidence_threshold)
+        {
+            continue;
+        }
+
+        if (!std::isfinite(box.left) || !std::isfinite(box.top) ||
+            !std::isfinite(box.right) || !std::isfinite(box.bottom) ||
+            box.right - box.left <= min_car_box_side ||
+            box.bottom - box.top <= min_car_box_side)
+        {
+            continue;
+        }
+
+        const float left   = std::clamp(box.left, 0.0f, image_width);
+        const float top    = std::clamp(box.top, 0.0f, image_height);
+        const float right  = std::clamp(box.right, 0.0f, image_width);
+        const float bottom = std::clamp(box.bottom, 0.0f, image_height);
+        cv::Rect    temp_car_rect(left, top, right - left, bottom - top);
+        if (temp_car_rect.area() < min_car_roi_area)
         {
             continue;
         }
 
         Car car;
         car.car = box;
-        car.car_rect = getSafeRect(img, cv::Rect(
-            box.left, box.top, box.right - box.left, box.bottom - box.top));
-        if (car.car_rect.empty())
-        {
-            continue;
-        }
-
-        car_imgs.push_back(img(car.car_rect).clone());
+        car.car_rect = temp_car_rect;
         cars.push_back(std::move(car));
     }
+
     if (cars.empty())
     {
+        RCLCPP_INFO(this->get_logger(), "No Car!");
         scheduleCompress(std::move(compress_task));
         return;
     }
 
-    std::vector<tdt_radar::Image> images;
-    for (const auto& car_img : car_imgs)
+    std::sort(cars.begin(), cars.end(),
+              [](const Car& a, const Car& b)
+              {
+                  return a.car.confidence > b.car.confidence;
+              });
+    if (cars.size() > MAX_CARS)
     {
-        images.emplace_back(car_img.data, car_img.cols, car_img.rows);
+        cars.resize(MAX_CARS);
+    }
+
+    std::vector<tdt_radar::Image> images;
+    std::vector<cv::Mat>          car_imgs;
+    car_imgs.reserve(cars.size());
+    images.reserve(cars.size());
+    for (const auto& car : cars)
+    {
+        auto car_img = img(car.car_rect);
+        car_imgs.push_back(car_img.clone());
+    }
+    for (auto& car_img : car_imgs)
+    {
+        auto car_image =
+            tdt_radar::Image(car_img.data, car_img.cols, car_img.rows);
+        images.push_back(car_image);
     }
 
     auto armor_boxes = armor_yolo->forwards(images);
