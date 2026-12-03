@@ -23,7 +23,8 @@ enum class Type : int {
     V7 = 3,
     V8 = 5,
     V8Seg = 6,  // yolov8 instance segmentation
-    V5Face = 7
+    V5Face = 7,
+    V26 = 26
 };
 
 struct InstanceSegmentMap {

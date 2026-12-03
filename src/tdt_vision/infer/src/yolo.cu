@@ -1,6 +1,7 @@
 #include "BaseInfer.hpp"
 #include "NvidiaInterface.hpp"
 #include "yolos.hpp"
+#include <cuda_fp16.h>
 
 namespace yolo {
 
@@ -201,6 +202,59 @@ static __global__ void decode_kernel_v8(float* predict, int num_bboxes,
     *pout_item++ = position;
 }
 
+static __global__ void decode_kernel_v26(const float* predict, int num_bboxes,
+                                         float confidence_threshold,
+                                         float* invert_affine_matrix,
+                                         float* parray, int MAX_IMAGE_BOXES)
+{
+    int position = blockDim.x * blockIdx.x + threadIdx.x;
+    if (position >= num_bboxes)
+        return;
+
+    // End-to-end output rows are x1, y1, x2, y2, score, class_id.
+    const float* pitem = predict + 6 * position;
+    float confidence = pitem[4];
+    float label = pitem[5];
+    if (!isfinite(confidence) || confidence < confidence_threshold ||
+        !isfinite(label))
+        return;
+
+    float left = pitem[0];
+    float top = pitem[1];
+    float right = pitem[2];
+    float bottom = pitem[3];
+    if (!isfinite(left) || !isfinite(top) || !isfinite(right) ||
+        !isfinite(bottom) || right <= left || bottom <= top)
+        return;
+
+    int index = atomicAdd(parray, 1);
+    if (index >= MAX_IMAGE_BOXES)
+        return;
+
+    affine_project(invert_affine_matrix, left, top, &left, &top);
+    affine_project(invert_affine_matrix, right, bottom, &right, &bottom);
+
+    float* pout_item = parray + 1 + index * NUM_BOX_ELEMENT;
+    *pout_item++ = left;
+    *pout_item++ = top;
+    *pout_item++ = right;
+    *pout_item++ = bottom;
+    *pout_item++ = confidence;
+    *pout_item++ = label;
+    *pout_item++ = 1;
+    *pout_item++ = position;
+    for (int i = 8; i < NUM_BOX_ELEMENT; ++i)
+        *pout_item++ = 0.0f;
+}
+
+static __global__ void fp32_to_fp16_kernel(const float* input, __half* output,
+                                           int numel)
+{
+    int position = blockDim.x * blockIdx.x + threadIdx.x;
+    if (position < numel)
+        output[position] = __float2half(input[position]);
+}
+
 static __device__ float box_iou(float aleft, float atop, float aright,
                                 float abottom, float bleft, float btop,
                                 float bright, float bbottom)
@@ -278,6 +332,10 @@ static void decode_kernel_invoker(float* predict, int num_bboxes,
             predict, num_bboxes, num_classes, output_cdim,
             confidence_threshold, invert_affine_matrix, parray,
             MAX_IMAGE_BOXES));
+    } else if (type == Type::V26) {
+        checkKernel(decode_kernel_v26<<<grid, block, 0, stream>>>(
+            predict, num_bboxes, confidence_threshold, invert_affine_matrix,
+            parray, MAX_IMAGE_BOXES));
     } else if (type == Type::V5Face) {
         checkKernel(decode_kernel_v5_face<<<grid, block, 0, stream>>>(
             predict, num_bboxes, num_classes, output_cdim,
@@ -357,6 +415,8 @@ const char* type_name(Type type)
         return "YoloX";
     case Type::V8:
         return "YoloV8";
+    case Type::V26:
+        return "YoloV26";
     case Type::V5Face:
         return "YoloV5Face";
     default:
@@ -425,11 +485,14 @@ public:
     float                                          nms_threshold_;
     vector<shared_ptr<trt::Memory<unsigned char>>> preprocess_buffers_;
     trt::Memory<float> input_buffer_, bbox_predict_, output_boxarray_;
+    trt::Memory<__half> input_buffer_fp16_;
     trt::Memory<float> segment_predict_;
     int                network_input_width_, network_input_height_;
     Norm               normalize_;
     vector<int>        bbox_head_dims_;
     vector<int>        segment_head_dims_;
+    int                input_binding_ = 0;
+    int                bbox_binding_ = 1;
     int                num_classes_ = 0;
     bool               has_segment_ = false;
     bool               has_keyPoint = false;
@@ -444,6 +507,8 @@ public:
         size_t input_numel =
             network_input_width_ * network_input_height_ * 3;
         input_buffer_.gpu(batch_size * input_numel);
+        if (type_ == Type::V26)
+            input_buffer_fp16_.gpu(batch_size * input_numel);
         bbox_predict_.gpu(batch_size * bbox_head_dims_[1] *
                           bbox_head_dims_[2]);
         output_boxarray_.gpu(batch_size *
@@ -523,8 +588,32 @@ public:
         this->confidence_threshold_ = confidence_threshold;
         this->nms_threshold_ = nms_threshold;
 
-        auto input_dim = trt_->static_dims(0);
-        bbox_head_dims_ = trt_->static_dims(1);
+        if (type == Type::V26) {
+            if (trt_->num_bindings() != 2 ||
+                trt_->is_input(0) == trt_->is_input(1)) {
+                INFO("YOLOv26 needs one input and one output tensor.");
+                return false;
+            }
+
+            input_binding_ = trt_->is_input(0) ? 0 : 1;
+            bbox_binding_ = 1 - input_binding_;
+            if (trt_->dtype(input_binding_) != trt::DType::HALF ||
+                trt_->dtype(bbox_binding_) != trt::DType::FLOAT) {
+                INFO("YOLOv26 needs FP16 input and FP32 output.");
+                return false;
+            }
+        }
+
+        auto input_dim = trt_->static_dims(input_binding_);
+        bbox_head_dims_ = trt_->static_dims(bbox_binding_);
+        if (type == Type::V26 &&
+            (input_dim.size() != 4 || input_dim[0] != 1 ||
+             input_dim[1] != 3 || input_dim[2] <= 0 || input_dim[3] <= 0 ||
+             bbox_head_dims_.size() != 3 || bbox_head_dims_[0] != 1 ||
+             bbox_head_dims_[1] <= 0 || bbox_head_dims_[2] != 6)) {
+            INFO("YOLOv26 needs fixed [1,3,H,W] input and [1,N,6] output.");
+            return false;
+        }
 
         has_segment_ = type == Type::V8Seg;
         has_keyPoint = type == Type::V5Face;
@@ -544,6 +633,9 @@ public:
             normalize_ =
                 Norm::alpha_beta(1 / 255.0f, 0.0f, ChannelType::SwapRB);
             num_classes_ = bbox_head_dims_[2] - 4;
+        } else if (type == Type::V26) {
+            normalize_ =
+                Norm::alpha_beta(1 / 255.0f, 0.0f, ChannelType::SwapRB);
         } else if (type == Type::V8Seg) {
             normalize_ =
                 Norm::alpha_beta(1 / 255.0f, 0.0f, ChannelType::SwapRB);
@@ -581,13 +673,13 @@ public:
         if (num_image == 0)
             return {};
 
-        auto input_dims = trt_->static_dims(0);
+        auto input_dims = trt_->static_dims(input_binding_);
         int  infer_batch_size = input_dims[0];
         if (infer_batch_size != num_image) {
             if (isdynamic_model_) {
                 infer_batch_size = num_image;
                 input_dims[0] = num_image;
-                if (!trt_->set_run_dims(0, input_dims))
+                if (!trt_->set_run_dims(input_binding_, input_dims))
                     return {};
             } else {
                 if (infer_batch_size < num_image) {
@@ -618,11 +710,23 @@ public:
             preprocess(i, images[i], preprocess_buffers_[i],
                        affine_matrixs[i], stream);
 
-        float*        bbox_output_device = bbox_predict_.gpu();
-        vector<void*> bindings{input_buffer_.gpu(), bbox_output_device};
+        float* bbox_output_device = bbox_predict_.gpu();
+        void*  input_device = input_buffer_.gpu();
+        if (type_ == Type::V26) {
+            int numel = infer_batch_size * network_input_width_ *
+                        network_input_height_ * 3;
+            auto grid = grid_dims(numel);
+            auto block = block_dims(numel);
+            checkKernel(fp32_to_fp16_kernel<<<grid, block, 0, stream_>>>(
+                input_buffer_.gpu(), input_buffer_fp16_.gpu(), numel));
+            input_device = input_buffer_fp16_.gpu();
+        }
 
+        vector<void*> bindings(2);
+        bindings[input_binding_] = input_device;
+        bindings[bbox_binding_] = bbox_output_device;
         if (has_segment_) {
-            bindings = {input_buffer_.gpu(), segment_predict_.gpu(),
+            bindings = {input_device, segment_predict_.gpu(),
                         bbox_output_device};
         }
         std::chrono ::high_resolution_clock::time_point a3d1 =

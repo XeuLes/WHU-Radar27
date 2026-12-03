@@ -9,7 +9,8 @@ from launch_ros.descriptions import ComposableNode
 from launch_ros.actions import LoadComposableNodes, Node
 from launch.actions import TimerAction, Shutdown
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 
@@ -21,6 +22,7 @@ def generate_launch_description():
             package=package,
             plugin=plugin,
             name='radar_detect_node',
+            parameters=[{'car_model': LaunchConfiguration('car_model')}],
             extra_arguments=[{'use_intra_process_comms': True}]
         )
 
@@ -63,7 +65,15 @@ def generate_launch_description():
                 PythonLaunchDescriptionSource([os.path.join(
                     get_package_share_directory('tdt_vision'), 'launch', 'map_server_launch.py')]),
              )
+    car_model = DeclareLaunchArgument(
+        "car_model",
+        default_value="tdt",
+        choices=["tdt", "whu"],
+        description="Ground vehicle detection model.",
+    )
+
     return LaunchDescription([
+            car_model,
             radar_base_launch_cmd,
             radar_loader,
             plugin_map_launch_cmd,

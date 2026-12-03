@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 
 from launch import LaunchDescription
-from launch.actions import Shutdown
+from launch.actions import DeclareLaunchArgument, Shutdown
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 
@@ -25,6 +26,7 @@ def generate_launch_description():
         package="tdt_vision",
         plugin="tdt_radar::Detect",
         name="radar_detect_node",
+        parameters=[{"car_model": LaunchConfiguration("car_model")}],
         extra_arguments=common_extra_arguments,
     )
 
@@ -52,4 +54,11 @@ def generate_launch_description():
         on_exit=Shutdown(),
     )
 
-    return LaunchDescription([declare_camera_params_file(), radar_container])
+    car_model = DeclareLaunchArgument(
+        "car_model",
+        default_value="tdt",
+        choices=["tdt", "whu"],
+        description="Ground vehicle detection model.",
+    )
+
+    return LaunchDescription([declare_camera_params_file(), car_model, radar_container])

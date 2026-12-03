@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <stdexcept>
 #include <utility>
 #include <opencv2/imgproc.hpp>
+#include <rcl_interfaces/msg/parameter_descriptor.hpp>
 #include <rclcpp/logging.hpp>
 #include <rclcpp/utilities.hpp>
 #define TDT_INFO(msg) std::cout << msg << std::endl
@@ -97,6 +99,17 @@ static float carRectMatchScore(const cv::Rect& current, const cv::Rect& previous
 Detect::Detect(const rclcpp::NodeOptions& node_options)
     : Node("radar_detect_node", node_options)
 {
+    rcl_interfaces::msg::ParameterDescriptor car_model_descriptor;
+    car_model_descriptor.read_only = true;
+    const auto car_model = this->declare_parameter<std::string>(
+        "car_model", "tdt", car_model_descriptor);
+    if (car_model != "tdt" && car_model != "whu")
+    {
+        throw std::invalid_argument("car_model must be tdt or whu: " +
+                                    car_model);
+    }
+    const bool use_whu_model = car_model == "whu";
+
     // 使用system函数调用nvidia-smi命令
     std::cout << "Checking CUDA with nvidia-smi...\n";
     if (system("nvidia-smi") == 0)
@@ -114,6 +127,10 @@ Detect::Detect(const rclcpp::NodeOptions& node_options)
     fs["armor_path"] >> armor_path;
     fs["classify_path"] >> classify_path;
     fs.release();
+    if (use_whu_model)
+    {
+        yolo_path = "model/TensorRT/car_merged_200_fp16.engine";
+    }
 
     cv::FileStorage lock_fs("./config/lock_config.yaml", cv::FileStorage::READ);
     if (!lock_fs.isOpened())
@@ -131,19 +148,38 @@ Detect::Detect(const rclcpp::NodeOptions& node_options)
     std::ifstream file1(yolo_path.c_str());
     if (!file1.good())
     {
-        system("python3 src/utils/onnx2trt.py "
-               "--onnx=model/ONNX/RM2025.onnx "
-               "--saveEngine=model/TensorRT/yolo.engine "
-               "--minBatch 1 "
-               "--optBatch 1 "
-               "--maxBatch 2 "
-               "--Shape=1280x1280 "
-               "--input_name=images");
+        const char* command = use_whu_model
+            ? "python3 src/utils/onnx2trt.py "
+              "--onnx=model/ONNX/car_merged_200.onnx "
+              "--saveEngine=model/TensorRT/car_merged_200_fp16.engine "
+              "--fixedFp16"
+            : "python3 src/utils/onnx2trt.py "
+              "--onnx=model/ONNX/RM2025.onnx "
+              "--saveEngine=model/TensorRT/yolo.engine "
+              "--minBatch 1 "
+              "--optBatch 1 "
+              "--maxBatch 2 "
+              "--Shape=1280x1280 "
+              "--input_name=images";
+        if (system(command) != 0)
+        {
+            throw std::runtime_error("Failed to build car engine: " +
+                                     yolo_path);
+        }
     }
-    else
+
+    const yolo::Type car_type =
+        use_whu_model ? yolo::Type::V26 : yolo::Type::V8;
+    const float car_confidence = use_whu_model ? 0.45f : 0.65f;
+    const float car_nms = use_whu_model ? 0.35f : 0.45f;
+    this->yolo = yolo::load(yolo_path, car_type, car_confidence, car_nms);
+    if (!this->yolo)
     {
-        TDT_INFO("Load yolo engine!");
+        throw std::runtime_error("Failed to load car engine: " + yolo_path);
     }
+    RCLCPP_INFO(this->get_logger(), "Loaded %s car model from %s",
+                car_model.c_str(), yolo_path.c_str());
+
     std::ifstream file2(armor_path.c_str());
     if (!file2.good())
     {
@@ -187,9 +223,6 @@ Detect::Detect(const rclcpp::NodeOptions& node_options)
 
     this->armor_yolo = yolo::load(armor_path, yolo::Type::V8, 0.4f, 0.45f);
     TDT_INFO("Load armor_yolo engine success!");
-    // this->yolo = yolo::load(yolo_path, yolo::Type::V5);
-    this->yolo = yolo::load(yolo_path, yolo::Type::V8, 0.65f, 0.45f);
-    TDT_INFO("Load yolo engine success!");
     semantic_carry_ms_ = this->declare_parameter<int>("semantic_carry_ms", 500);
     image_sub = this->create_subscription<sensor_msgs::msg::Image>(
             "camera1/image", rclcpp::SensorDataQoS(),
