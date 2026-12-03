@@ -1,0 +1,14 @@
+/hik_camera_ros2_driver:
+  ros__parameters:
+    camera_count: 1
+    # Omit camera_serials to use the first detected camera.
+    # camera_serials: ["CAMERA_SERIAL"]
+    use_sensor_data_qos: false
+    cam0.camera_name: "camera0"
+    cam0.frame_id: "camera0_optical_frame"
+    cam0.camera_topic: "/camera0/image"
+    cam0.camera_info_url: "package://hik_camera_ros2_driver/config/camera_info0.yaml"
+    cam0.pixel_format: "BayerRG8"
+    cam0.acquisition_frame_rate: 30.0
+    cam0.exposure_time: 10000
+    cam0.gain: 18.9

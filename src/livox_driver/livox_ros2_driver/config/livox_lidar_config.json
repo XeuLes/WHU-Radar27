@@ -2,16 +2,10 @@
     "lidar_config": [
         {
             "broadcast_code": "",
-            "
-
-
-
-
-
-            enable_connect": false,
+            "enable_connect": false,
             "enable_fan": true,
             "return_mode": 1,
-            "coordinate": 1,
+            "coordinate": 0,
             "imu_rate": 0,
             "extrinsic_parameter_source": 0
         }

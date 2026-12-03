@@ -15,8 +15,6 @@
   <depend>OpenCV</depend>
   <depend>geometry_msgs</depend>
   <depend>vision_interface</depend>
-  <depend>perception_interface</depend>
-  <depend>std_srvs</depend>
   <depend>std_msgs</depend>
   <depend>cv_bridge</depend>
   <depend>rclcpp_components</depend>
@@ -32,14 +30,15 @@
   <depend>pcl_conversions</depend>
   <depend>sensor_msgs</depend>
   <depend>ament_index_cpp</depend>
-  <depend>nlohmann_json</depend>
-  <depend>camera_interface</depend>
+  <depend>gimbal_interface</depend>
   <depend>tf2_ros</depend>
   <depend>ceres-solver</depend>
 
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>hik_camera_ros2_driver</exec_depend>
+  <exec_depend>rosbag_player</exec_depend>
   <exec_depend>foxglove_bridge</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
 

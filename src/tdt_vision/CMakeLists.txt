@@ -10,33 +10,14 @@ include_directories(
     "detect/include"
     "resolve/include"
     "calibrate/include"
-    "camera/include"
-    "TDT_Camera/include"
     "record/include"
-)
-
-add_subdirectory(TDT_Camera)#tdt新相机
-find_package(ament_cmake_auto REQUIRED)
-find_package(jsoncpp CONFIG REQUIRED)
-ament_auto_find_build_dependencies()
-
-set(CAMERA_NODE "camera")   # 相机节点名称
-file(GLOB_RECURSE CAMERA_SRCS "camera/src/tdt_camera_node.cpp")
-ament_auto_add_library(${CAMERA_NODE} SHARED
-    ${CAMERA_SRCS}
-)
-target_link_libraries(${CAMERA_NODE}
-    TDT_Camera
-)
-rclcpp_components_register_node(${CAMERA_NODE}
-    PLUGIN "tdt_vision::TDTCameraNode"
-    EXECUTABLE ${CAMERA_NODE}_node
 )
 
 option(CUDA_USE_STATIC_CUDA_RUNTIME OFF)
 set(CMAKE_BUILD_TYPE Debug)
 
 find_package(ament_cmake_auto REQUIRED)
+find_package(jsoncpp CONFIG REQUIRED)
 ament_auto_find_build_dependencies()
 
 add_subdirectory(utils)
@@ -110,7 +91,11 @@ rclcpp_components_register_node(${RADAR_RECORD_NODE}
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../config/RM2026.png DESTINATION share/${PROJECT_NAME}/maps)
 
 file(GLOB GROUND_LAUNCH_FILES "launch/*.launch.py")
-list(FILTER GROUND_LAUNCH_FILES EXCLUDE REGEX "_fly[.]launch[.]py$")
-install(FILES ${GROUND_LAUNCH_FILES} DESTINATION share/${PROJECT_NAME}/launch)
+install(FILES
+    ${GROUND_LAUNCH_FILES}
+    launch/hik_camera_components.py
+    launch/map_server_launch.py
+    DESTINATION share/${PROJECT_NAME}/launch
+)
 
 ament_auto_package(INSTALL_TO_SHARE maps)

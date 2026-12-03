@@ -24,8 +24,6 @@ file(GLOB_RECURSE
     msg/*.msg
 )
 
-list(REMOVE_ITEM MSG_FILES "msg/DetectFly.msg" "msg/FlyPoints.msg")
-
 rosidl_generate_interfaces(${PROJECT_NAME}
 
   ${MSG_FILES}

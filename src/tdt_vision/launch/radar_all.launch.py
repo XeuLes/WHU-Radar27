@@ -1,19 +1,17 @@
+import sys
+from pathlib import Path
+
 from launch import LaunchDescription
 from launch.actions import Shutdown
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hik_camera_components import declare_camera_params_file, make_hik_camera_components
+
 
 def generate_launch_description():
     common_extra_arguments = [{"use_intra_process_comms": True}]
-
-    camera_node = ComposableNode(
-        package="tdt_vision",
-        plugin="tdt_vision::TDTCameraNode",
-        name="camera_node",
-        parameters=[{"config_path": "./config/config.json", "auto_start": True}],
-        extra_arguments=common_extra_arguments,
-    )
 
     foxglove_node = ComposableNode(
         package="foxglove_bridge",
@@ -44,7 +42,7 @@ def generate_launch_description():
         executable="component_container_mt",
         parameters=[{"thread_num": 4}],
         composable_node_descriptions=[
-            camera_node,
+            *make_hik_camera_components(),
             foxglove_node,
             radar_detect_node,
             radar_resolve_node,
@@ -54,4 +52,4 @@ def generate_launch_description():
         on_exit=Shutdown(),
     )
 
-    return LaunchDescription([radar_container])
+    return LaunchDescription([declare_camera_params_file(), radar_container])

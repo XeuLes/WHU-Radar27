@@ -1,6 +1,7 @@
 #ifndef RADAR_DETECT_H
 #define RADAR_DETECT_H
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -64,6 +65,20 @@ private:
         std::vector<DrawRect> rectangles;
         std::vector<DrawText> texts;
     };
+
+    struct GroundObservation
+    {
+        cv::Rect car_rect;
+        rclcpp::Time last_armor_stamp{0, 0, RCL_ROS_TIME};
+        std::optional<float> filtered_y;
+    };
+
+    using GroundObservations = std::array<
+        GroundObservation,
+        std::tuple_size_v<decltype(vision_interface::msg::DetectResult::blue_x)>>;
+    GroundObservations blue_ground_observations_;
+    GroundObservations red_ground_observations_;
+    int semantic_carry_ms_ = 500;
 
     void scheduleCompress(CompressTask task);
     void compressLoop();

@@ -4,6 +4,7 @@ import yaml
 from ament_index_python.packages import get_package_share_directory
 
 sys.path.append(os.path.join(get_package_share_directory('tdt_vision'), 'launch'))
+from hik_camera_components import declare_camera_params_file, make_hik_camera_components
 
 from launch_ros.descriptions import ComposableNode
 from launch_ros.actions import ComposableNodeContainer
@@ -14,15 +15,6 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
 
-    def get_camera_node(package, plugin):
-        return ComposableNode(
-            package=package,
-            plugin=plugin,
-            name='camera_node',
-            parameters=[{'config_path': './config/config.json', 'auto_start': True}],
-            extra_arguments=[{'use_intra_process_comms': True}]
-        )
-
     def get_foxglove_node(package, plugin):
         return ComposableNode(
             package=package,
@@ -32,7 +24,7 @@ def generate_launch_description():
             extra_arguments=[{'use_intra_process_comms': True}]
         )
 
-    def get_camera_detector_container(camera_node, foxglove_node):
+    def get_camera_detector_container(foxglove_node):
         return ComposableNodeContainer(
             name='camera_detector_container',
             namespace='',
@@ -40,7 +32,7 @@ def generate_launch_description():
             executable='component_container',
             composable_node_descriptions=[
                 #变向设置启动顺序
-                camera_node,
+                *make_hik_camera_components(),
                 foxglove_node,
             ],
             output='both',
@@ -50,10 +42,7 @@ def generate_launch_description():
 
 
     # 创建节点描述
-    camera_node = get_camera_node('tdt_vision', 'tdt_vision::TDTCameraNode')
     foxglove_node = get_foxglove_node('foxglove_bridge', 'foxglove_bridge::FoxgloveBridge')
     # 创建节点容器
-    cam_detector = get_camera_detector_container(camera_node, foxglove_node)
-    return LaunchDescription([
-            cam_detector,
-        ])
+    cam_detector = get_camera_detector_container(foxglove_node)
+    return LaunchDescription([declare_camera_params_file(), cam_detector])

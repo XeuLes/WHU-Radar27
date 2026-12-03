@@ -43,7 +43,6 @@
 
 本项目通过激光雷达和单目相机的目标检测，进行传感器后融合，实现了传感器之间的完全解耦合，避免了联合标定带来的误差，同时开发难度不随传感器数量增加而增加，同时加入了无线电的坐标信息，可以自动切换。  
 
-`tdt_lock` 是旧赛季的反制无人机模块，当前作为历史源码保留。原设计和接口见 [`src/lock/README.md`](./src/lock/README.md)。
 配套的无线电解析程序也开源了，见['https://github.com/T-DT-Algorithm-2026/RM_sdr'](https://github.com/T-DT-Algorithm-2026/RM_sdr)
 
 东北大学RM2024雷达技术报告 [https://bbs.robomaster.com/wiki/260375/27115](https://bbs.robomaster.com/wiki/260375/27115)
@@ -83,7 +82,7 @@
 
 ## 项目结构说明
 
-**本项目提供了除串口、相机驱动、模型训练外雷达站的全部功能**
+**本项目包含海康 ROS 2 相机驱动。串口和模型训练需要单独准备。**
 
 ![项目结构](.github/processon.png)
 
@@ -133,7 +132,8 @@
 | 模块 | 说明 |
 | --- | --- |
 | [`lidar`](./src/lidar/) | 激光雷达模块 |
-| [`camera`](./src/tdt_vision/) | 相机模块（无相机驱动） |
+| [`hik_camera_ros2_driver`](./src/hik_camera_ros2_driver/) | 海康相机采图与去畸变 |
+| [`tdt_vision`](./src/tdt_vision/) | 地面视觉识别和定位 |
 | [`interface`](./src/interface/) | 自定义消息接口 |
 | [`livox_driver`](./src/livox_driver/) | Livox驱动 |
 | [`fusion`](./src/fusion/) | 传感器后融合模块 |
@@ -171,7 +171,9 @@ Livox SDK (1)
 
 | 名称 | 类型 | 用途 |
 | --- | --- | --- |
-| camera_image | topic< sensor_msgs::msg::Image > | 相机驱动接口 |
+| /camera0/image | topic< sensor_msgs::msg::Image > | 海康原始图像 |
+| /camera0/camera_info | topic< sensor_msgs::msg::CameraInfo > | 海康原图对应的内参 |
+| /camera1/image | topic< sensor_msgs::msg::Image > | 地面视觉启动入口使用的去畸变图像 |
 | detect_result | topic< vision_interface::msg::DetectResult > | 识别结果 |
 | resolve_result | topic< vision_interface::msg::DetectResult > | 解算结果 |
 
@@ -195,6 +197,17 @@ Livox SDK (1)
 ```bash
 colcon build --packages-select 功能包名称
 ```
+
+## 海康采图
+
+单独采图时默认开启一台相机，并自动选择首台检测到的海康设备。
+
+```bash
+ros2 launch hik_camera_ros2_driver hik_camera_launch.py
+ros2 launch hik_camera_ros2_driver image_saver_launch.py topic:=/camera0/image image_format:=png
+```
+
+复制 `src/hik_camera_ros2_driver/config/camera_params.yaml` 可选择指定序列号和标定文件，分别填写 `camera_serials` 和 `cam0.camera_info_url`。独立采图用 `params_file:=<参数文件>` 指定，`tdt_vision` 的实时启动入口用 `camera_params_file:=<参数文件>` 指定。独立采图的去畸变输出是 `/camera0_rect/image`，地面视觉入口沿用 `/camera1/image`。
 
 ## 测试
     

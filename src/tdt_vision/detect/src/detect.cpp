@@ -1,6 +1,9 @@
 #include "detect.h"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <utility>
 #include <opencv2/imgproc.hpp>
 #include <rclcpp/logging.hpp>
 #include <rclcpp/utilities.hpp>
@@ -48,14 +51,47 @@ bool isBoxInside(const yolo::Box& small, const yolo::Box& big)
     return isRectInside(small_rect, big_rect);
 }
 
-cv::Rect getSafeRect(cv::Mat& image, cv::Rect& rect)
+static cv::Rect getSafeRect(const cv::Mat& image, const cv::Rect& rect)
 {
-    cv::Rect save_rect;
-    save_rect.x = std::max(0, rect.x);
-    save_rect.y = std::max(0, rect.y);
-    save_rect.width = std::min(image.cols - save_rect.x, rect.width);
-    save_rect.height = std::min(image.rows - save_rect.y, rect.height);
-    return save_rect;
+    return rect & cv::Rect(0, 0, image.cols, image.rows);
+}
+
+static cv::Rect armorRect(const cv::Mat& image, const Car& car, const yolo::Box& armor)
+{
+    return getSafeRect(image, cv::Rect(
+        car.car_rect.x + armor.left, car.car_rect.y + armor.top,
+        armor.right - armor.left, armor.bottom - armor.top));
+}
+
+static cv::Point2f rectCenter(const cv::Rect& rect)
+{
+    return {rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f};
+}
+
+static float carRectMatchScore(const cv::Rect& current, const cv::Rect& previous)
+{
+    const float area_ratio = static_cast<float>(current.area()) / previous.area();
+    if (area_ratio < 0.5f || area_ratio > 2.0f)
+    {
+        return -1.0f;
+    }
+
+    const float overlap = static_cast<float>((current & previous).area());
+    const float iou = overlap / (current.area() + previous.area() - overlap);
+    const auto current_center = rectCenter(current);
+    const auto previous_center = rectCenter(previous);
+    const float distance = std::hypot(current_center.x - previous_center.x,
+                                      current_center.y - previous_center.y);
+    const float diagonal = std::max(
+        std::hypot(static_cast<float>(current.width), static_cast<float>(current.height)),
+        std::hypot(static_cast<float>(previous.width), static_cast<float>(previous.height)));
+    const float center_limit = 0.75f * diagonal;
+    if (iou <= 0.25f && distance > center_limit)
+    {
+        return -1.0f;
+    }
+
+    return iou + std::max(0.0f, 1.0f - distance / std::max(1.0f, center_limit));
 }
 
 Detect::Detect(const rclcpp::NodeOptions& node_options)
@@ -154,6 +190,7 @@ Detect::Detect(const rclcpp::NodeOptions& node_options)
     // this->yolo = yolo::load(yolo_path, yolo::Type::V5);
     this->yolo = yolo::load(yolo_path, yolo::Type::V8, 0.65f, 0.45f);
     TDT_INFO("Load yolo engine success!");
+    semantic_carry_ms_ = this->declare_parameter<int>("semantic_carry_ms", 500);
     image_sub = this->create_subscription<sensor_msgs::msg::Image>(
             "camera1/image", rclcpp::SensorDataQoS(),
             std::bind(&Detect::callback, this, std::placeholders::_1));
@@ -196,206 +233,209 @@ void Detect::callback(const std::shared_ptr<sensor_msgs::msg::Image> msg)
         return;
     }
 
-    std::vector<tdt_radar::Image> images;
-    std::vector<cv::Mat>     car_imgs;
-    std::vector<Car>         cars;
-    for (auto& box : result)
+    std::vector<Car> cars;
+    std::vector<cv::Mat> car_imgs;
+    for (const auto& box : result)
     {
-        if (box.class_label == 0 || box.class_label == 1)
-        {
-            Car car;
-            car.car = box;
-            // if(box.class_label==0)car.color=2;
-            // if(box.class_label==1)car.color=0;
-            cars.push_back(car);
-        }
-    }
-
-    for (auto& car : cars)
-    {
-        auto     temp_rect = cv::Rect(car.car.left, car.car.top,
-                                      car.car.right - car.car.left,
-                                      car.car.bottom - car.car.top);
-        cv::Rect temp_car_rect = getSafeRect(img, temp_rect);
-        auto     car_img = img(temp_car_rect);
-        // 如果车的中心在图片的上半部分，则保存
-        //  float temp_y=(car.car.top+car.car.bottom)/2;
-        //  if(temp_y<img.rows/2)
-        //  {
-        //    cv::imwrite("/home/tdt/Label/2024cars/"+std::to_string(count_img++)+".jpg",car_img);
-        //  }
-        car_imgs.push_back(car_img.clone());
-        car.car_rect = temp_car_rect;
-    }  // 将car的图片存储到car_imgs中
-
-    for (auto& car_img : car_imgs)
-    {
-        auto image = tdt_radar::Image(car_img.data, car_img.cols, car_img.rows);
-        images.push_back(image);
-    }
-
-    auto armor_boxes = armor_yolo->forwards(images);
-    bool has_armor = false;
-    for (int i = 0; i < armor_boxes.size(); i++)
-    {
-        if (armor_boxes[i].size() == 0)
+        if (box.class_label != 0 && box.class_label != 1)
         {
             continue;
         }
-        else
+
+        Car car;
+        car.car = box;
+        car.car_rect = getSafeRect(img, cv::Rect(
+            box.left, box.top, box.right - box.left, box.bottom - box.top));
+        if (car.car_rect.empty())
         {
-            cars[i].armors = armor_boxes[i];
-            has_armor = true;
+            continue;
         }
-    }  // 将armor_boxes存储到cars中
-    if (!has_armor)
+
+        car_imgs.push_back(img(car.car_rect).clone());
+        cars.push_back(std::move(car));
+    }
+    if (cars.empty())
     {
-        RCLCPP_INFO(this->get_logger(), "No Armor!");
         scheduleCompress(std::move(compress_task));
         return;
     }
-    // for(int i=0;i<cars.size();i++){
-    //   if(cars[i].armors.size()==0){continue;}
-    //   for(auto &armor:cars[i].armors){
-    //     cv::Rect rect_img(
-    //       armor.left+cars[i].car.left,
-    //       armor.top+cars[i].car.top,
-    //       armor.right-armor.left,
-    //       armor.bottom-armor.top);
-    //     // cv::rectangle(img,rect_img,cv::Scalar(255,255,255),2);
-    //     cv::imwrite("/home/tdt/Label/armor_detect/"+std::to_string(count_img++)+".jpg",img(rect_img));
-    //     }
-    // }//这段是用来打印或者保存armor的图片
-    std::vector<cv::Mat>         armor_imgs;
-    std::vector<classify::Image> armor_images;
 
+    std::vector<tdt_radar::Image> images;
+    for (const auto& car_img : car_imgs)
+    {
+        images.emplace_back(car_img.data, car_img.cols, car_img.rows);
+    }
+
+    auto armor_boxes = armor_yolo->forwards(images);
+    for (size_t i = 0; i < std::min(cars.size(), armor_boxes.size()); ++i)
+    {
+        cars[i].armors = std::move(armor_boxes[i]);
+    }
+
+    struct ArmorCrop
+    {
+        yolo::Box* box;
+        cv::Rect rect;
+        cv::Mat image;
+    };
+    std::vector<ArmorCrop> armor_crops;
     for (auto& car : cars)
     {
-        if (car.armors.size() == 0)
-        {
-            continue;
-        }
         for (auto& armor : car.armors)
         {
-            cv::Rect rect_img_1(
-                armor.left + car.car.left, armor.top + car.car.top,
-                armor.right - armor.left, armor.bottom - armor.top);
-            cv::Rect rect_img = getSafeRect(img, rect_img_1);
-            auto     armor_img = img(rect_img);
-            armor_imgs.push_back(armor_img.clone());
-        }
-    }  // 将armor的图片存储到armor_imgs中
-    for (auto& armor_img : armor_imgs)
-    {
-        auto image =
-            classify::Image(armor_img.data, armor_img.cols, armor_img.rows);
-        armor_images.push_back(image);
-    }  // 将armor_imgs转换为classify::Image
-    auto armor_result = classifier->forwards(armor_images);
-    // std::vector<int> armor_result;
-
-    // 保存用来训练分类
-    //  for(int i=0;i<armor_imgs.size();i++){
-    //    cv::imwrite("/home/mozihe/Label/fenqu_armor/"+std::to_string(armor_result[i])+"/"+std::to_string(count_img++)+".jpg",armor_imgs[i]);
-    //  }
-    // 按照相同的顺序将armor的分类结果存储到Cars中
-    for (auto& car : cars)
-    {
-        if (car.armors.size() == 0)
-        {
-            continue;
-        }
-        for (auto& armor : car.armors)
-        {
-            armor.class_label = armor_result[0];
-            armor_result.erase(armor_result.begin());
-            if (draw_detect_image_)
+            armor.class_label = 0;
+            const auto rect = armorRect(img, car, armor);
+            if (!rect.empty())
             {
-                compress_task.texts.push_back({std::to_string(armor.class_label), cv::Point(armor.left + car.car.left, armor.top + car.car.top), 1.0, cv::Scalar(255, 255, 255), 2});
+                armor_crops.push_back({&armor, rect, img(rect).clone()});
             }
         }
     }
-    // 接下来对识别结果进行处理
-    // 1.将车和装甲板的信息存储到detect_result中
+    if (!armor_crops.empty())
+    {
+        std::vector<classify::Image> armor_images;
+        for (const auto& crop : armor_crops)
+        {
+            armor_images.emplace_back(crop.image.data, crop.image.cols, crop.image.rows);
+        }
+
+        const auto armor_numbers = classifier->forwards(armor_images);
+        for (size_t i = 0; i < std::min(armor_crops.size(), armor_numbers.size()); ++i)
+        {
+            const auto& crop = armor_crops[i];
+            crop.box->class_label = armor_numbers[i];
+            if (draw_detect_image_)
+            {
+                compress_task.texts.push_back({
+                    std::to_string(armor_numbers[i]), crop.rect.tl(), 1.0,
+                    cv::Scalar(255, 255, 255), 2});
+            }
+        }
+    }
+
     vision_interface::msg::DetectResult detect_result;
+    rclcpp::Time frame_stamp(msg->header.stamp);
+    if (frame_stamp.nanoseconds() == 0)
+    {
+        frame_stamp = now();
+    }
+
+    const auto write_center = [&detect_result](const Car& car)
+    {
+        const auto index = static_cast<size_t>(car.number - 1);
+        auto& x = car.color == 0 ? detect_result.blue_x : detect_result.red_x;
+        auto& y = car.color == 0 ? detect_result.blue_y : detect_result.red_y;
+        x[index] = car.center.x;
+        y[index] = car.center.y;
+    };
+
+    constexpr float armor_y_alpha = 0.35f;
+    const int slot_count = static_cast<int>(detect_result.blue_x.size());
     for (auto& car : cars)
     {
-        if (car.armors.size() == 0)
+        const yolo::Box* best_armor = nullptr;
+        float armor_y_sum = 0.0f;
+        int armor_count = 0;
+        for (const auto& armor : car.armors)
+        {
+            if (armor.class_label <= 0 || armor.class_label == 5 || armor.class_label > slot_count)
+            {
+                continue;
+            }
+            armor_y_sum += car.car_rect.y + (armor.top + armor.bottom) * 0.5f;
+            ++armor_count;
+            if (best_armor == nullptr || armor.confidence > best_armor->confidence)
+            {
+                best_armor = &armor;
+            }
+        }
+        if (best_armor == nullptr)
         {
             continue;
         }
-        // 找到置信度最大的非0armor
-        cv::Rect max_rect;
-        float    max_confidence = 0;
-        for (auto& armor : car.armors)
-        {
-            if (armor.class_label != 0 && armor.class_label != 5 && armor.confidence > max_confidence)
-            {
-                max_rect = cv::Rect(
-                    armor.left + car.car.left, armor.top + car.car.top,
-                    armor.right - armor.left, armor.bottom - armor.top);
-                max_confidence = armor.confidence;
-                car.number = armor.class_label;
-            }
-        }
-        if (max_confidence == 0)
-        {
-            if (draw_detect_image_)
-            {
-                compress_task.rectangles.push_back({car.car_rect, cv::Scalar(255, 255, 255), 2});
-            }
-            continue;
-        }
-        auto safe_rect = getSafeRect(img, max_rect);
-        auto max_mat = img(safe_rect);
-        // cv::rectangle(img,safe_rect,cv::Scalar(255,255,255),2);
 
-        car.color = getColor(max_mat);
-        car.center = cv::Point2f(max_rect.x + max_rect.width / 2,
-                                 max_rect.y + max_rect.height / 2);
-        // car.center_rect=cv::Rect(car.center.x-10,car.center.y-10,20,20);
-        if (car.color == 0)
+        auto armor_image = img(armorRect(img, car, *best_armor));
+        car.color = getColor(armor_image);
+        car.number = best_armor->class_label;
+        auto& observations = car.color == 0 ? blue_ground_observations_ : red_ground_observations_;
+        auto& observation = observations[car.number - 1];
+
+        car.center = rectCenter(car.car_rect);
+        car.center.y = armor_y_sum / static_cast<float>(armor_count);
+        if (observation.filtered_y && frame_stamp >= observation.last_armor_stamp)
         {
-            detect_result.blue_x[car.number - 1] = car.center.x;
-            detect_result.blue_y[car.number - 1] = car.center.y;
-            // 如果只有一个为0，打印error
-            if (car.center.x * car.center.y == 0 && car.number != 0)
-            {
-                RCLCPP_ERROR(this->get_logger(),
-                             "Error: blue car center is 0");
-            }
-            if (draw_detect_image_)
-            {
-                compress_task.rectangles.push_back({car.car_rect, cv::Scalar(255, 0, 0), 2});
-                compress_task.texts.push_back({std::to_string(car.car.confidence), cv::Point(car.car.left, car.car.top), 1.0, cv::Scalar(255, 255, 255), 2});
-            }
+            car.center.y = armor_y_alpha * car.center.y + (1.0f - armor_y_alpha) * *observation.filtered_y;
         }
-        if (car.color == 2)
+        observation = {car.car_rect, frame_stamp, car.center.y};
+        write_center(car);
+    }
+
+    bool carried_detection = false;
+    if (semantic_carry_ms_ > 0)
+    {
+        // Use only slots left empty by the current frame's armor classifications.
+        for (auto& car : cars)
         {
-            detect_result.red_x[car.number - 1] = car.center.x;
-            detect_result.red_y[car.number - 1] = car.center.y;
-            // 如果只有一个为0，打印error
-            if (car.center.x * car.center.y == 0 && car.number != 0)
+            if (car.number != 0)
             {
-                RCLCPP_ERROR(this->get_logger(),
-                             "Error: red car center is 0");
+                continue;
             }
-            if (draw_detect_image_)
+            float best_score = -1.0f;
+            for (const int color : {0, 2})
             {
-                compress_task.rectangles.push_back({car.car_rect, cv::Scalar(0, 0, 255), 2});
-                compress_task.texts.push_back({std::to_string(car.car.confidence), cv::Point(car.car.left, car.car.top), 1.0, cv::Scalar(255, 255, 255), 2});
+                const auto& observations = color == 0 ? blue_ground_observations_ : red_ground_observations_;
+                const auto& x = color == 0 ? detect_result.blue_x : detect_result.red_x;
+                for (size_t i = 0; i < observations.size(); ++i)
+                {
+                    const auto& observation = observations[i];
+                    if (!observation.filtered_y || x[i] != 0.0f)
+                    {
+                        continue;
+                    }
+                    const double age_ms = (frame_stamp - observation.last_armor_stamp).seconds() * 1000.0;
+                    if (age_ms < 0.0 || age_ms > semantic_carry_ms_)
+                    {
+                        continue;
+                    }
+                    const float score = carRectMatchScore(car.car_rect, observation.car_rect);
+                    if (score > best_score)
+                    {
+                        best_score = score;
+                        car.color = color;
+                        car.number = static_cast<int>(i) + 1;
+                    }
+                }
             }
-        }
-        if (car.color == 1)
-        {
-            if (draw_detect_image_)
+            if (car.number != 0)
             {
-                compress_task.rectangles.push_back({car.car_rect, cv::Scalar(255, 255, 255), 2});
+                car.center = rectCenter(car.car_rect);
+                write_center(car);
+                carried_detection = true;
             }
         }
     }
-    detect_result.header.stamp = msg->header.stamp;
-    pub->publish(detect_result);
+
+    if (draw_detect_image_)
+    {
+        for (const auto& car : cars)
+        {
+            cv::Scalar color(255, 255, 255);
+            if (car.number != 0)
+            {
+                color = car.color == 0 ? cv::Scalar(255, 0, 0) : cv::Scalar(0, 0, 255);
+                compress_task.texts.push_back({
+                    std::to_string(car.car.confidence), car.car_rect.tl(), 1.0,
+                    cv::Scalar(255, 255, 255), 2});
+            }
+            compress_task.rectangles.push_back({car.car_rect, color, 2});
+        }
+    }
+
+    if (!armor_crops.empty() || carried_detection)
+    {
+        detect_result.header.stamp = msg->header.stamp;
+        pub->publish(detect_result);
+    }
     std::chrono::steady_clock::time_point end =
         std::chrono::steady_clock::now();
     std::chrono::duration<double> time_used =
