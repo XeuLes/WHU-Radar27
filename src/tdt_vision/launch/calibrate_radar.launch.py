@@ -1,9 +1,11 @@
 import os
+from pathlib import Path
 import sys
 import yaml
 from ament_index_python.packages import get_package_share_directory
 
-sys.path.append(os.path.join(get_package_share_directory('tdt_vision'), 'launch'))
+launch_dir = Path(get_package_share_directory('tdt_vision')) / 'launch'
+sys.path.append(str(launch_dir))
 from hik_camera_components import declare_camera_params_file, make_hik_camera_components
 
 from launch_ros.descriptions import ComposableNode
@@ -15,8 +17,9 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
+    cv_bridge_libdir = (launch_dir / 'cv_bridge_libdir.txt').read_text(encoding='utf-8').strip()
+    library_path = os.pathsep.join(filter(None, (cv_bridge_libdir, os.environ.get('LD_LIBRARY_PATH'))))
 
-        
     def get_radar_calib_node(package, plugin):
         return ComposableNode(
             package=package,
@@ -31,6 +34,7 @@ def generate_launch_description():
             namespace='',
             package='rclcpp_components',
             executable='component_container',
+            additional_env={'LD_LIBRARY_PATH': library_path},
             composable_node_descriptions=[
                 #变向设置启动顺序
                 *make_hik_camera_components(),

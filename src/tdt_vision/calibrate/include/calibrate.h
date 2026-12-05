@@ -9,7 +9,11 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
-#include "cv_bridge/cv_bridge.hpp"
+#if __has_include(<cv_bridge/cv_bridge.hpp>)
+#include <cv_bridge/cv_bridge.hpp>
+#else
+#include <cv_bridge/cv_bridge.h>
+#endif
 #include "opencv2/opencv.hpp"
 #include "radar_utils.h"
 #include "tf2_msgs/msg/tf_message.hpp"

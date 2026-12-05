@@ -16,7 +16,6 @@ option(CUDA_USE_STATIC_CUDA_RUNTIME OFF)
 set(CMAKE_BUILD_TYPE Debug)
 
 find_package(ament_cmake_auto REQUIRED)
-find_package(jsoncpp CONFIG REQUIRED)
 ament_auto_find_build_dependencies()
 
 add_subdirectory(utils)
@@ -79,9 +78,12 @@ rclcpp_components_register_node(${RADAR_CALIBRATE}
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../config/RM2026.png DESTINATION share/${PROJECT_NAME}/maps)
 
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cv_bridge_libdir.txt"
+    CONTENT "$<TARGET_FILE_DIR:cv_bridge::cv_bridge>\n")
 file(GLOB GROUND_LAUNCH_FILES "launch/*.launch.py")
 install(FILES
     ${GROUND_LAUNCH_FILES}
+    "${CMAKE_CURRENT_BINARY_DIR}/cv_bridge_libdir.txt"
     launch/hik_camera_components.py
     launch/map_server_launch.py
     DESTINATION share/${PROJECT_NAME}/launch

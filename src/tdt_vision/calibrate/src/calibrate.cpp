@@ -5,12 +5,18 @@ namespace tdt_radar {
 
     Calibrate::Calibrate(const rclcpp::NodeOptions &options) : Node("radar_calibrate_node", options) {
         std::cout<<"Calibrate start"<<std::endl;
-        cv::namedWindow("calibrate", cv::WINDOW_AUTOSIZE);
-        cv::resizeWindow("calibrate",1440,900);
-        cv::moveWindow("calibrate", 1920-1440, 1080-900);
-        cv::namedWindow("ROI", cv::WINDOW_AUTOSIZE);
-        cv::resizeWindow("ROI", 400, 400);
-        cv::moveWindow("ROI", 0,0);
+        // cv::namedWindow("calibrate", cv::WINDOW_AUTOSIZE);
+        // cv::resizeWindow("calibrate",1440,900);
+        // cv::moveWindow("calibrate", 1920-1440, 1080-900);
+        // cv::namedWindow("ROI", cv::WINDOW_AUTOSIZE);
+        // cv::resizeWindow("ROI", 400, 400);
+        // cv::moveWindow("ROI", 0,0);
+        cv::namedWindow("calibrate", cv::WINDOW_NORMAL);
+        cv::resizeWindow("calibrate", 1024, 750);
+        cv::moveWindow("calibrate", 420, 50);
+        cv::namedWindow("ROI", cv::WINDOW_NORMAL);
+        cv::resizeWindow("ROI", 320, 320);
+        cv::moveWindow("ROI", 80, 50);
         cv::setMouseCallback("calibrate", mousecallback, 0);
         cv::FileStorage fs;
         fs.open("./config/camera_params.yaml", cv::FileStorage::READ);

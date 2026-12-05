@@ -7,7 +7,11 @@
 #include <rosbag2_storage/serialized_bag_message.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <opencv2/opencv.hpp>
+#if __has_include(<cv_bridge/cv_bridge.hpp>)
 #include <cv_bridge/cv_bridge.hpp>
+#else
+#include <cv_bridge/cv_bridge.h>
+#endif
 #include <sensor_msgs/msg/image.hpp>
 #include <radio_interface/msg/buff.hpp>
 #include <radio_interface/msg/fire.hpp>
