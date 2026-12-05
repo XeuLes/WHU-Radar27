@@ -44,11 +44,16 @@ namespace tdt_radar {
         // cv::Point3f buffer = cv::Point3f(13.296, -8, 2.246);
         // cv::Point3f right_behind = cv::Point3f(24.6, -4, 0.57);
         // cv::Point3f left_behind = cv::Point3f(22.7, -12.52,0.436);
-        cv::Point3f self_FORTRESS   = cv::Point3f(5.487, -7.5, 0.0);
-        cv::Point3f self_Tower = cv::Point3f(10.934, -11.18, 0.85);
-        cv::Point3f enemy_Base  = cv::Point3f(16.925, -3.625, 1.746);
-        cv::Point3f enemy_Tower =cv::Point3f(21.175, -3.96, 0.15);
-        cv::Point3f enemy_High = cv::Point3f(22.31, -12.1, 0.6);
+        // cv::Point3f self_FORTRESS   = cv::Point3f(5.487, -7.5, 0.0);
+        // cv::Point3f self_Tower = cv::Point3f(10.934, -11.18, 0.85);
+        // cv::Point3f enemy_Base  = cv::Point3f(16.925, -3.625, 1.746);
+        // cv::Point3f enemy_Tower =cv::Point3f(21.175, -3.96, 0.15);
+        // cv::Point3f enemy_High = cv::Point3f(22.31, -12.1, 0.6);
+        cv::Point3f self_FORTRESS   = cv::Point3f(5.0083, 6.2460, 2.8316);
+        cv::Point3f self_Tower = cv::Point3f(5.2337, 6.1908, 0.1391);
+        cv::Point3f enemy_Base  = cv::Point3f(3.5008, 5.1961, 1.8071);
+        cv::Point3f enemy_Tower =cv::Point3f(3.9033, 5.1750, 0.8216);
+        cv::Point3f enemy_High = cv::Point3f(0.7710, 1.8950, 0.7970);
 
         
         explicit Calibrate(const rclcpp::NodeOptions &options);
