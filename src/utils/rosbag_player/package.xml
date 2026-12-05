@@ -29,7 +29,6 @@
     <depend>PCL</depend>
     <depend>pcl_conversions</depend>
     <depend>vision_interface</depend>
-    <depend>gimbal_interface</depend>
     <depend>radio_interface</depend>
 
   

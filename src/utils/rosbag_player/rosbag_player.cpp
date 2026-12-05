@@ -9,7 +9,6 @@
 #include <opencv2/opencv.hpp>
 #include <cv_bridge/cv_bridge.hpp>
 #include <sensor_msgs/msg/image.hpp>
-#include <gimbal_interface/msg/gimbal_angle.hpp>
 #include <radio_interface/msg/buff.hpp>
 #include <radio_interface/msg/fire.hpp>
 #include <radio_interface/msg/hp.hpp>
@@ -52,8 +51,6 @@ public:
         match_info_publisher_ = this->create_publisher<vision_interface::msg::MatchInfo>("/match_info", 10);
         sentry2radar_publisher_ = this->create_publisher<vision_interface::msg::Sentry2Radar>("/sentry2RadarData", 10);
         robot_position_publisher_ = this->create_publisher<radio_interface::msg::Position>("/robot_position", 10);
-        gimbal_usart_data_publisher_ = this->create_publisher<gimbal_interface::msg::GimbalAngle>("/gimbalUsartData", 10);
-        gimbal_pub_publisher_ = this->create_publisher<gimbal_interface::msg::GimbalAngle>("/GimbalPub", 10);
         lidar_detect_publisher_ = this->create_publisher<vision_interface::msg::RadarWarn>("/lidar_detect", 10);
         key_usart_sender_publisher_ = this->create_publisher<radio_interface::msg::Password>("/key_usart_sender", 10);
         radio_buff_publisher_ = this->create_publisher<radio_interface::msg::Buff>("/radio_buff", 10);
@@ -118,12 +115,6 @@ private:
             else if (bag_message->topic_name == "/Radar2Sentry")
             {
                 publish_robot_position(bag_message);
-            }
-            else if (bag_message->topic_name == "/gimbalUsartData") {
-                publish_gimbal_message(bag_message, gimbal_usart_data_publisher_, ros_time);
-            }
-            else if (bag_message->topic_name == "/GimbalPub") {
-                publish_gimbal_message(bag_message, gimbal_pub_publisher_, ros_time);
             }
             else if (bag_message->topic_name == "/lidar_detect") {
                 publish_serialized_message<vision_interface::msg::RadarWarn>(
@@ -257,18 +248,6 @@ private:
         match_info_publisher_->publish(*msg);
     }
 
-    void publish_gimbal_message(
-        const std::shared_ptr<rosbag2_storage::SerializedBagMessage> &bag_message,
-        const rclcpp::Publisher<gimbal_interface::msg::GimbalAngle>::SharedPtr &publisher,
-        const rclcpp::Time &stamp) {
-        auto msg = std::make_shared<gimbal_interface::msg::GimbalAngle>();
-        rclcpp::Serialization<gimbal_interface::msg::GimbalAngle> serialization;
-        rclcpp::SerializedMessage serialized_msg(*bag_message->serialized_data);
-        serialization.deserialize_message(&serialized_msg, msg.get());
-        msg->header.stamp = stamp;
-        publisher->publish(*msg);
-    }
-
     static uint16_t meters_to_centimeters(float coordinate)
     {
         if(!std::isfinite(coordinate) || coordinate <= 0)
@@ -327,8 +306,6 @@ private:
     rclcpp::Publisher<vision_interface::msg::MatchInfo>::SharedPtr match_info_publisher_;
     rclcpp::Publisher<vision_interface::msg::Sentry2Radar>::SharedPtr sentry2radar_publisher_;
     rclcpp::Publisher<radio_interface::msg::Position>::SharedPtr robot_position_publisher_;
-    rclcpp::Publisher<gimbal_interface::msg::GimbalAngle>::SharedPtr gimbal_usart_data_publisher_;
-    rclcpp::Publisher<gimbal_interface::msg::GimbalAngle>::SharedPtr gimbal_pub_publisher_;
     rclcpp::Publisher<vision_interface::msg::RadarWarn>::SharedPtr lidar_detect_publisher_;
     rclcpp::Publisher<radio_interface::msg::Password>::SharedPtr key_usart_sender_publisher_;
     rclcpp::Publisher<radio_interface::msg::Buff>::SharedPtr radio_buff_publisher_;

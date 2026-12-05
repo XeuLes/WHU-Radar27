@@ -31,7 +31,6 @@
   <depend>pcl_conversions</depend>
   <depend>sensor_msgs</depend>
   <depend>ament_index_cpp</depend>
-  <depend>gimbal_interface</depend>
   <depend>tf2_ros</depend>
   <depend>ceres-solver</depend>
 

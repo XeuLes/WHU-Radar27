@@ -10,7 +10,6 @@ include_directories(
     "detect/include"
     "resolve/include"
     "calibrate/include"
-    "record/include"
 )
 
 option(CUDA_USE_STATIC_CUDA_RUNTIME OFF)
@@ -76,16 +75,6 @@ ament_auto_add_library(${RADAR_CALIBRATE} SHARED
 rclcpp_components_register_node(${RADAR_CALIBRATE}
     PLUGIN "tdt_radar::Calibrate"
     EXECUTABLE ${RADAR_CALIBRATE}_node
-)
-
-set(RADAR_RECORD_NODE "radar_record") # radar_record节点名称
-file(GLOB_RECURSE RADAR_RECORD_SRCS "record/src/*.cpp")
-ament_auto_add_library(${RADAR_RECORD_NODE} SHARED
-    ${RADAR_RECORD_SRCS}
-)
-rclcpp_components_register_node(${RADAR_RECORD_NODE}
-    PLUGIN "tdt_radar::Record"
-    EXECUTABLE ${RADAR_RECORD_NODE}_node
 )
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../config/RM2026.png DESTINATION share/${PROJECT_NAME}/maps)
