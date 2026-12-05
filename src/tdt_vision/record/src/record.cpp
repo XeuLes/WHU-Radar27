@@ -8,7 +8,7 @@ Record::Record(const rclcpp::NodeOptions& options)
     cv::namedWindow("Calibration Preview", cv::WINDOW_NORMAL);
 
     image_sub = this->create_subscription<sensor_msgs::msg::Image>(
-            "/camera1/image", rclcpp::SensorDataQoS(),
+            "/camera0_rect/image", rclcpp::SensorDataQoS(),
             std::bind(&Record::callback, this, std::placeholders::_1));
     gimbal_sub =
         this->create_subscription<gimbal_interface::msg::GimbalAngle>(

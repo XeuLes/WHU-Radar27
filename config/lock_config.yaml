@@ -44,14 +44,8 @@ kp_x: 1.5
 kp_y: 1.2
 
 # ==================== 数据可视化与录制 ====================
-# 相机1压缩开关：0=不压缩，1=异步压缩并发布 /compressed_image
+# camera0 的检测图像压缩开关，0 关闭，1 异步发布 /compressed_image
 compress_detect_image: 1
 
-# 相机1压缩画面绘制开关：调试时设为1，比赛录制时设为0
+# camera0 的压缩图像标注开关，1 绘制，0 关闭
 draw_detect_image: 1
-
-# 相机2压缩开关：0=不压缩，1=异步压缩并发布 /compressed_image2
-compress_image: 1
-
-# 压缩画面绘制开关：调试时设为1，比赛录制时设为0
-draw_compressed_image: 1

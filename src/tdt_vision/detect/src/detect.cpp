@@ -225,7 +225,7 @@ Detect::Detect(const rclcpp::NodeOptions& node_options)
     TDT_INFO("Load armor_yolo engine success!");
     semantic_carry_ms_ = this->declare_parameter<int>("semantic_carry_ms", 500);
     image_sub = this->create_subscription<sensor_msgs::msg::Image>(
-            "camera1/image", rclcpp::SensorDataQoS(),
+            "/camera0_rect/image", rclcpp::SensorDataQoS(),
             std::bind(&Detect::callback, this, std::placeholders::_1));
     pub = this->create_publisher<vision_interface::msg::DetectResult>(
         "detect_result", rclcpp::SensorDataQoS());

@@ -173,7 +173,8 @@ Livox SDK (1)
 | --- | --- | --- |
 | /camera0/image | topic< sensor_msgs::msg::Image > | 海康原始图像 |
 | /camera0/camera_info | topic< sensor_msgs::msg::CameraInfo > | 海康原图对应的内参 |
-| /camera1/image | topic< sensor_msgs::msg::Image > | 地面视觉启动入口使用的去畸变图像 |
+| /camera0_rect/image | topic< sensor_msgs::msg::Image > | 海康 camera0 的校正图像 |
+| /camera0_rect/camera_info | topic< sensor_msgs::msg::CameraInfo > | 校正图像对应的内参 |
 | detect_result | topic< vision_interface::msg::DetectResult > | 识别结果 |
 | resolve_result | topic< vision_interface::msg::DetectResult > | 解算结果 |
 
@@ -204,10 +205,10 @@ colcon build --packages-select 功能包名称
 
 ```bash
 ros2 launch hik_camera_ros2_driver hik_camera_launch.py
-ros2 launch hik_camera_ros2_driver image_saver_launch.py topic:=/camera0/image image_format:=png
+ros2 launch hik_camera_ros2_driver image_saver_launch.py topic:=/camera0_rect/image image_format:=png
 ```
 
-复制 `src/hik_camera_ros2_driver/config/camera_params.yaml` 可选择指定序列号和标定文件，分别填写 `camera_serials` 和 `cam0.camera_info_url`。独立采图用 `params_file:=<参数文件>` 指定，`tdt_vision` 的实时启动入口用 `camera_params_file:=<参数文件>` 指定。独立采图的去畸变输出是 `/camera0_rect/image`，地面视觉入口沿用 `/camera1/image`。
+复制 `src/hik_camera_ros2_driver/config/camera_params.yaml` 可选择指定序列号和标定文件，分别填写 `camera_serials` 和 `cam0.camera_info_url`。独立采图用 `params_file:=<参数文件>` 指定，`tdt_vision` 的实时启动入口用 `camera_params_file:=<参数文件>` 指定。独立采图和地面视觉使用同一台海康 `camera0` 的接口。检测和外参标定订阅 `/camera0_rect/image`，校正内参由 `/camera0_rect/camera_info` 发布。
 
 ## 测试
     

@@ -48,8 +48,7 @@ public:
         this->get_parameter("rosbag_file", rosbag_file);
 
         pointcloud_publisher_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/livox/lidar", 10);
-        image_publisher_ = this->create_publisher<sensor_msgs::msg::Image>("camera1/image", rclcpp::SensorDataQoS());
-        image2_publisher_ = this->create_publisher<sensor_msgs::msg::Image>("camera2/image", rclcpp::SensorDataQoS());
+        image_publisher_ = this->create_publisher<sensor_msgs::msg::Image>("/camera0_rect/image", rclcpp::SensorDataQoS());
         match_info_publisher_ = this->create_publisher<vision_interface::msg::MatchInfo>("/match_info", 10);
         sentry2radar_publisher_ = this->create_publisher<vision_interface::msg::Sentry2Radar>("/sentry2RadarData", 10);
         robot_position_publisher_ = this->create_publisher<radio_interface::msg::Position>("/robot_position", 10);
@@ -106,10 +105,6 @@ private:
             // 处理 CompressedImage 消息
             else if (bag_message->topic_name == "/compressed_image") {
                 publish_compressed_image(bag_message, image_publisher_, ros_time);
-            }
-            // 处理第二路 CompressedImage 消息
-            else if (bag_message->topic_name == "/compressed_image2") {
-                publish_compressed_image(bag_message, image2_publisher_, ros_time);
             }
             // 处理match_info消息
             else if (bag_message->topic_name == "/match_info")
@@ -329,7 +324,6 @@ private:
 
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pointcloud_publisher_;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr image_publisher_;
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr image2_publisher_;
     rclcpp::Publisher<vision_interface::msg::MatchInfo>::SharedPtr match_info_publisher_;
     rclcpp::Publisher<vision_interface::msg::Sentry2Radar>::SharedPtr sentry2radar_publisher_;
     rclcpp::Publisher<radio_interface::msg::Position>::SharedPtr robot_position_publisher_;

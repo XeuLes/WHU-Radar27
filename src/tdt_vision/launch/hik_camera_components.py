@@ -29,7 +29,6 @@ def make_hik_camera_components():
         ],
         extra_arguments=intra_process,
     )
-    # Keep the T-DT camera topic for rectified ground-vision images.
     rectifier = ComposableNode(
         package=DRIVER_PACKAGE,
         plugin="hik_camera_ros2_driver::HikCameraRectifierNode",
@@ -37,8 +36,8 @@ def make_hik_camera_components():
         parameters=[{
             "input_image_topic": "/camera0/image",
             "input_camera_info_topic": "/camera0/camera_info",
-            "output_image_topic": "/camera1/image",
-            "output_camera_info_topic": "/camera1/camera_info",
+            "output_image_topic": "/camera0_rect/image",
+            "output_camera_info_topic": "/camera0_rect/camera_info",
         }],
         extra_arguments=intra_process,
     )
